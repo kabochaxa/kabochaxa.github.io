@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MP3 → 静止画MP4</title>
+<script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.1/build/mp4-muxer.min.js"></script>
+<style>
+  :root{--bg:#f6f6f4;--card:#fff;--fg:#1d1d1f;--sub:#6b6b70;--line:#d9d9dc;--accent:#2f6fed;--ok:#1f9d55;--err:#d33}
+  @media (prefers-color-scheme:dark){:root{--bg:#141416;--card:#1e1e21;--fg:#ececee;--sub:#9a9aa1;--line:#333338;--accent:#5b8dff;--ok:#3cc47a;--err:#ff6b6b}}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.6 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif}
+  main{max-width:720px;margin:0 auto;padding:24px 16px 48px}
+  h1{font-size:20px;margin:0 0 4px}
+  .hint{color:var(--sub);font-size:13px;margin:0 0 16px}
+  #drop{border:2px dashed var(--line);border-radius:12px;background:var(--card);padding:28px 16px;text-align:center;cursor:pointer;transition:.15s}
+  #drop.over{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,var(--card))}
+  .info{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+  .info div{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  canvas,video{display:block;max-width:100%;max-height:360px;margin:12px auto;border-radius:8px;background:#000}
+  .row{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:12px 0}
+  select,button{font:inherit;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg)}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600;cursor:pointer}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  progress{width:100%;height:10px}
+  #status{font-size:13px;color:var(--sub);min-height:1.6em}
+  #status.err{color:var(--err)} #status.ok{color:var(--ok)}
+  a#dl{display:inline-block;margin-top:8px;color:var(--accent);font-weight:600}
+  @media (max-width:480px){.info{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+  <h1>MP3 → 静止画MP4</h1>
+  <p class="hint">音声と画像をドロップ / Ctrl+V で貼り付け / クリックで選択。画像なしなら黒背景。変換はすべてブラウザ内で行われます（Chrome / Edge 推奨）。</p>
+
+  <div id="drop">ここに mp3 と画像をドロップ、または貼り付け<br><small style="color:var(--sub)">クリックでファイル選択</small>
+    <input type="file" id="file" multiple accept="audio/*,image/*" hidden>
+  </div>
+
+  <div class="info">
+    <div id="audioInfo">🎵 音声: 未選択</div>
+    <div id="imgInfo">🖼 画像: 未選択（黒背景）</div>
+  </div>
+
+  <canvas id="preview" width="1280" height="720"></canvas>
+
+  <div class="row">
+    <label>最大解像度（長辺）
+      <select id="maxSize">
+        <option value="1280">1280</option>
+        <option value="1920" selected>1920</option>
+        <option value="3840">3840</option>
+      </select>
+    </label>
+    <button id="go" class="primary" disabled>MP4を書き出す</button>
+  </div>
+
+  <progress id="prog" value="0" max="1"></progress>
+  <div id="status"></div>
+  <a id="dl" hidden></a>
+  <video id="out" controls hidden></video>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+let audioFile = null, img = null;
+
+function setStatus(t, cls = '') { $('status').textContent = t; $('status').className = cls; }
+function update() {
+  $('audioInfo').textContent = '🎵 音声: ' + (audioFile ? audioFile.name : '未選択');
+  $('go').disabled = !audioFile;
+  drawPreview();
+}
+
+function isAudio(f) { return f.type.startsWith('audio/') || /\.(mp3|m4a|aac|wav|ogg|flac|opus)$/i.test(f.name); }
+function isImage(f) { return f.type.startsWith('image/'); }
+
+async function addFiles(list) {
+  for (const f of list) {
+    if (isAudio(f)) audioFile = f;
+    else if (isImage(f)) {
+      try {
+        img = await createImageBitmap(f);
+        $('imgInfo').textContent = '🖼 画像: ' + (f.name || '貼り付け画像') + ` (${img.width}×${img.height})`;
+      } catch { setStatus('画像を読み込めませんでした: ' + f.name, 'err'); }
+    }
+  }
+  update();
+}
+
+function dims() {
+  const max = +$('maxSize').value;
+  let w = img ? img.width : 1920, h = img ? img.height : 1080;
+  const s = Math.min(1, max / Math.max(w, h));
+  w = Math.max(16, Math.round(w * s / 2) * 2);
+  h = Math.max(16, Math.round(h * s / 2) * 2);
+  return [w, h];
+}
+function paint(canvas) {
+  const [w, h] = dims();
+  canvas.width = w; canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, w, h);
+  if (img) ctx.drawImage(img, 0, 0, w, h);
+}
+function drawPreview() { paint($('preview')); }
+
+// 入力
+const drop = $('drop');
+drop.onclick = () => $('file').click();
+$('file').onchange = e => addFiles(e.target.files);
+drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+drop.ondragleave = () => drop.classList.remove('over');
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); addFiles(e.dataTransfer.files); };
+window.addEventListener('dragover', e => e.preventDefault());
+window.addEventListener('drop', e => { e.preventDefault(); addFiles(e.dataTransfer.files); });
+window.addEventListener('paste', e => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) addFiles(fs); });
+$('maxSize').onchange = drawPreview;
+
+// コーデック選択
+async function pickVideo(w, h) {
+  for (const codec of ['avc1.640033', 'avc1.4D4033', 'avc1.42E033', 'avc1.640028', 'avc1.42E01F']) {
+    const cfg = { codec, width: w, height: h, bitrate: 2_000_000, framerate: 1, avc: { format: 'avc' } };
+    try { if ((await VideoEncoder.isConfigSupported(cfg)).supported) return cfg; } catch {}
+  }
+  throw new Error('このブラウザでは H.264 エンコードが使えません');
+}
+async function pickAudio(sr, ch) {
+  for (const [codec, mux] of [['mp4a.40.2', 'aac'], ['opus', 'opus']]) {
+    const cfg = { codec, sampleRate: sr, numberOfChannels: ch, bitrate: 192_000 };
+    try { if ((await AudioEncoder.isConfigSupported(cfg)).supported) return { cfg, mux }; } catch {}
+  }
+  throw new Error('このブラウザでは音声エンコード（AAC/Opus）が使えません');
+}
+const tick = () => new Promise(r => setTimeout(r, 0));
+async function drain(enc, limit = 8) { while (enc.encodeQueueSize > limit) await tick(); }
+
+// 変換
+$('go').onclick = async () => {
+  if (!('VideoEncoder' in window) || !('AudioEncoder' in window)) {
+    setStatus('WebCodecs 非対応のブラウザです。Chrome か Edge で開いてください。', 'err'); return;
+  }
+  $('go').disabled = true; $('dl').hidden = true; $('out').hidden = true;
+  $('prog').value = 0;
+  try {
+    setStatus('音声をデコード中…');
+    const SR = 48000;
+    const buf = await new OfflineAudioContext(1, 1, SR).decodeAudioData(await audioFile.arrayBuffer());
+    const ch = Math.min(2, buf.numberOfChannels);
+    const planes = [...Array(ch)].map((_, i) => buf.getChannelData(i));
+    const total = buf.length, dur = buf.duration;
+
+    const [w, h] = dims();
+    const work = document.createElement('canvas'); paint(work);
+    const vcfg = await pickVideo(w, h);
+    const { cfg: acfg, mux } = await pickAudio(SR, ch);
+
+    const muxer = new Mp4Muxer.Muxer({
+      target: new Mp4Muxer.ArrayBufferTarget(),
+      video: { codec: 'avc', width: w, height: h },
+      audio: { codec: mux, numberOfChannels: ch, sampleRate: SR },
+      fastStart: 'in-memory',
+      firstTimestampBehavior: 'offset',
+    });
+    let fail = null;
+    const venc = new VideoEncoder({ output: (c, m) => muxer.addVideoChunk(c, m), error: e => fail = e });
+    const aenc = new AudioEncoder({ output: (c, m) => muxer.addAudioChunk(c, m), error: e => fail = e });
+    venc.configure(vcfg); aenc.configure(acfg);
+
+    setStatus(`エンコード中…（${w}×${h} / 音声 ${mux.toUpperCase()}）`);
+    const CHUNK = 4096;
+    const secs = Math.max(1, Math.ceil(dur));
+    let off = 0;
+    for (let s = 0; s < secs; s++) {
+      if (fail) throw fail;
+      // 映像: 1秒1フレーム、10秒ごとにキーフレーム
+      const vf = new VideoFrame(work, { timestamp: s * 1e6, duration: 1e6 });
+      venc.encode(vf, { keyFrame: s % 10 === 0 });
+      vf.close();
+      // 音声: 次の1秒分まで
+      const end = Math.min(total, (s + 1) * SR);
+      while (off < end) {
+        const n = Math.min(CHUNK, end - off);
+        const data = new Float32Array(n * ch);
+        for (let c = 0; c < ch; c++) data.set(planes[c].subarray(off, off + n), c * n);
+        const ad = new AudioData({ format: 'f32-planar', sampleRate: SR, numberOfFrames: n, numberOfChannels: ch, timestamp: Math.round(off / SR * 1e6), data });
+        aenc.encode(ad); ad.close();
+        off += n;
+      }
+      await drain(venc); await drain(aenc, 32);
+      if (s % 5 === 0) { $('prog').value = s / secs; await tick(); }
+    }
+    setStatus('仕上げ中…');
+    await venc.flush(); await aenc.flush();
+    if (fail) throw fail;
+    muxer.finalize();
+
+    const blob = new Blob([muxer.target.buffer], { type: 'video/mp4' });
+    const url = URL.createObjectURL(blob);
+    const name = audioFile.name.replace(/\.[^.]+$/, '') + '.mp4';
+    const a = $('dl'); a.href = url; a.download = name; a.textContent = `⬇ ${name} をダウンロード（${(blob.size / 1048576).toFixed(1)} MB）`; a.hidden = false;
+    $('out').src = url; $('out').hidden = false;
+    $('prog').value = 1;
+    setStatus('完了しました', 'ok');
+    a.click();
+  } catch (e) {
+    console.error(e);
+    setStatus('エラー: ' + (e.message || e), 'err');
+  } finally {
+    $('go').disabled = !audioFile;
+  }
+};
+
+drawPreview();
+</script>
+</body>
+</html>
