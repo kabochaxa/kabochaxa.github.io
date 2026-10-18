@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MP3 → 静止画MP4</title>
+<meta name="description" content="MP3と画像から静止画のMP4動画を作るブラウザツール。変換はすべてブラウザ内で完結します。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2315161c'/%3E%3Crect x='8' y='8' width='16' height='16' rx='2' fill='none' stroke='%23b592f0' stroke-width='2.5'/%3E%3C/svg%3E">
 <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.1/build/mp4-muxer.min.js"></script>
 <style>
   :root{--bg:#f6f6f4;--card:#fff;--fg:#1d1d1f;--sub:#6b6b70;--line:#d9d9dc;--accent:#2f6fed;--ok:#1f9d55;--err:#d33}
@@ -26,17 +28,19 @@
   #status{font-size:13px;color:var(--sub);min-height:1.6em}
   #status.err{color:var(--err)} #status.ok{color:var(--ok)}
   a#dl{display:inline-block;margin-top:8px;color:var(--accent);font-weight:600}
+  .home{display:inline-block;margin-bottom:12px;color:var(--sub);font-size:13px;text-decoration:none}
+  .home:hover{color:var(--accent)}
   @media (max-width:480px){.info{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
 <main>
+  <a class="home" href="./">← kabochaxa</a>
   <h1>MP3 → 静止画MP4</h1>
   <p class="hint">音声と画像をドロップ / Ctrl+V で貼り付け / クリックで選択。画像なしなら黒背景。変換はすべてブラウザ内で行われます（Chrome / Edge 推奨）。</p>
 
-  <div id="drop">ここに mp3 と画像をドロップ、または貼り付け<br><small style="color:var(--sub)">クリックでファイル選択</small>
-    <input type="file" id="file" multiple accept="audio/*,image/*" hidden>
-  </div>
+  <div id="drop">ここに mp3 と画像をドロップ、または貼り付け<br><small style="color:var(--sub)">クリックでファイル選択</small></div>
+  <input type="file" id="file" multiple accept="audio/*,image/*" hidden>
 
   <div class="info">
     <div id="audioInfo">🎵 音声: 未選択</div>
@@ -109,10 +113,10 @@ function drawPreview() { paint($('preview')); }
 // 入力
 const drop = $('drop');
 drop.onclick = () => $('file').click();
-$('file').onchange = e => addFiles(e.target.files);
+$('file').onchange = e => { addFiles([...e.target.files]); e.target.value = ''; };
 drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
 drop.ondragleave = () => drop.classList.remove('over');
-drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); addFiles(e.dataTransfer.files); };
+drop.ondrop = e => { e.preventDefault(); e.stopPropagation(); drop.classList.remove('over'); addFiles(e.dataTransfer.files); };
 window.addEventListener('dragover', e => e.preventDefault());
 window.addEventListener('drop', e => { e.preventDefault(); addFiles(e.dataTransfer.files); });
 window.addEventListener('paste', e => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) addFiles(fs); });
