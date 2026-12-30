@@ -8,31 +8,35 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2315161c'/%3E%3Crect x='8' y='8' width='16' height='16' rx='2' fill='none' stroke='%23b592f0' stroke-width='2.5'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <style>
     :root {
-      --bg: #15161c;
-      --panel: #1c1e27;
-      --panel-hi: #22242f;
-      --ink: #ece9f5;
-      --muted: #918da6;
+      --bg: #111218;
+      --bg-deep: #0b0c11;
+      --panel: rgba(24, 26, 35, 0.72);
+      --panel-hi: rgba(34, 37, 50, 0.88);
+      --ink: #f1eef9;
+      --muted: #9b97b0;
       --amethyst: #b592f0;
+      --amethyst-bright: #d4bcff;
       --amethyst-deep: #7c5bd4;
-      --line: rgba(181, 146, 240, 0.14);
-      --line-soft: rgba(181, 146, 240, 0.07);
+      --pumpkin: #f5932e;
+      --line: rgba(181, 146, 240, 0.16);
+      --line-hi: rgba(181, 146, 240, 0.45);
+      --line-soft: rgba(181, 146, 240, 0.08);
       --display: 'Space Grotesk', system-ui, sans-serif;
       --mono: 'JetBrains Mono', ui-monospace, monospace;
+      --shadow-card: 0 12px 32px rgba(5, 6, 12, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.05);
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
-    html { scroll-behavior: smooth; }
-
-    body {
-      background: var(--bg);
+    html, body {
+      min-height: 100%;
+      background: radial-gradient(120% 90% at 72% 28%, #1d1830 0%, var(--bg) 52%, var(--bg-deep) 100%);
       color: var(--ink);
       font-family: var(--display);
-      line-height: 1.6;
+      line-height: 1.55;
       -webkit-font-smoothing: antialiased;
       overflow-x: hidden;
     }
@@ -44,27 +48,97 @@
     :focus-visible {
       outline: 2px solid var(--amethyst);
       outline-offset: 3px;
-      border-radius: 3px;
+      border-radius: 6px;
     }
 
-    .wrap {
-      max-width: 1040px;
-      margin: 0 auto;
-      padding: 0 28px;
-    }
-
-    /* faint block grid, hero only */
-    .grid-bg {
-      position: absolute;
+    /* ---------- 3D BACKGROUND STAGE ---------- */
+    #scene-canvas {
+      position: fixed;
       inset: 0;
-      background-image:
-        linear-gradient(var(--line-soft) 1px, transparent 1px),
-        linear-gradient(90deg, var(--line-soft) 1px, transparent 1px);
-      background-size: 44px 44px;
-      -webkit-mask-image: radial-gradient(120% 80% at 70% 20%, #000 0%, transparent 70%);
-      mask-image: radial-gradient(120% 80% at 70% 20%, #000 0%, transparent 70%);
-      pointer-events: none;
+      width: 100%;
+      height: 100%;
+      display: block;
       z-index: 0;
+      cursor: crosshair;
+    }
+
+    /* Soft vignette so foreground buttons stay crisp over 3D effects */
+    .vignette {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      background:
+        radial-gradient(90% 80% at 72% 42%, transparent 25%, rgba(11, 12, 17, 0.42) 100%),
+        linear-gradient(90deg, rgba(11, 12, 17, 0.56) 0%, rgba(11, 12, 17, 0.12) 48%, transparent 78%);
+    }
+
+    /* Speech bubble anchored to 3D character head */
+    #char-bubble {
+      position: fixed;
+      left: 0;
+      top: 0;
+      z-index: 4;
+      pointer-events: none;
+      padding: 7px 13px;
+      border-radius: 12px;
+      background: rgba(24, 26, 36, 0.9);
+      border: 1px solid rgba(181, 146, 240, 0.42);
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      font-weight: 500;
+      color: var(--ink);
+      white-space: nowrap;
+      opacity: 0;
+      transform: translate(-50%, -100%) scale(0.86);
+      transition: opacity 0.25s ease, transform 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+    }
+    #char-bubble.show {
+      opacity: 1;
+      transform: translate(-50%, -100%) scale(1);
+    }
+    #char-bubble::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      bottom: -6px;
+      width: 10px;
+      height: 10px;
+      background: rgba(24, 26, 36, 0.92);
+      border-right: 1px solid rgba(181, 146, 240, 0.42);
+      border-bottom: 1px solid rgba(181, 146, 240, 0.42);
+      transform: translateX(-50%) rotate(45deg);
+    }
+
+    /* ---------- FOREGROUND UI (ALL BUTTONS VISIBLE IMMEDIATELY) ---------- */
+    .shell {
+      position: relative;
+      z-index: 10;
+      min-height: 100svh;
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: clamp(24px, 3.8vh, 44px) clamp(20px, 3.5vw, 40px) 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: clamp(20px, 3.2vh, 36px);
+      pointer-events: none;
+    }
+
+    /* Top row: Intro + Profile/Contact on left, open 3D stage on right */
+    .top-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 520px) 1fr;
+      align-items: start;
+      gap: 28px;
+      margin-top: clamp(6px, 2vh, 24px);
+    }
+
+    .intro {
+      pointer-events: auto;
     }
 
     .eyebrow {
@@ -73,369 +147,1362 @@
       letter-spacing: 0.22em;
       text-transform: uppercase;
       color: var(--amethyst);
+      margin-bottom: 14px;
     }
-
-    /* ---------- HERO ---------- */
-    .hero {
-      position: relative;
-      min-height: 82vh;
-      display: flex;
-      align-items: center;
-      border-bottom: 1px solid var(--line);
-      overflow: hidden;
-    }
-
-    .hero-inner {
-      position: relative;
-      z-index: 2;
-      display: grid;
-      grid-template-columns: 1.4fr 1fr;
-      align-items: center;
-      gap: 40px;
-      width: 100%;
-      padding: 110px 0 90px;
-    }
-
-    .hero-eyebrow { margin-bottom: 22px; }
 
     h1 {
       font-family: var(--display);
-      font-weight: 600;
-      font-size: clamp(2.6rem, 7.5vw, 5rem);
-      line-height: 1.02;
-      letter-spacing: -0.02em;
-      margin-bottom: 22px;
+      font-weight: 700;
+      font-size: clamp(2.4rem, 5.2vw, 4.1rem);
+      line-height: 1.03;
+      letter-spacing: -0.025em;
+      margin-bottom: 14px;
+      text-shadow: 0 6px 28px rgba(10, 10, 18, 0.65);
     }
-    h1 .accent { color: var(--amethyst); }
+    h1 .accent {
+      color: var(--amethyst);
+    }
 
     .lede {
-      font-size: clamp(1rem, 1.6vw, 1.18rem);
+      font-size: clamp(0.95rem, 1.3vw, 1.08rem);
       color: var(--muted);
-      max-width: 30ch;
-      margin-bottom: 34px;
+      max-width: 38ch;
+      margin-bottom: 22px;
     }
 
-    .profile-link {
+    /* Action buttons row (Profile + Contact all immediately clickable) */
+    .action-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .btn-link {
       display: inline-flex;
       align-items: center;
-      gap: 10px;
+      gap: 9px;
       font-family: var(--mono);
-      font-size: 0.9rem;
-      padding: 12px 20px;
+      font-size: 0.85rem;
+      font-weight: 500;
+      padding: 11px 16px;
+      border-radius: 11px;
       border: 1px solid var(--line);
-      border-radius: 10px;
       background: var(--panel);
-      transition: border-color .2s ease, transform .2s ease, background .2s ease;
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      box-shadow: var(--shadow-card);
+      color: var(--ink);
+      transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+      cursor: pointer;
     }
-    .profile-link:hover {
-      border-color: var(--amethyst);
-      background: var(--panel-hi);
+    .btn-link.primary {
+      background: linear-gradient(135deg, rgba(124, 91, 212, 0.38), rgba(28, 30, 42, 0.85));
+      border-color: rgba(181, 146, 240, 0.36);
+    }
+    .btn-link:hover {
       transform: translateY(-2px);
+      border-color: var(--line-hi);
+      background: var(--panel-hi);
+      box-shadow: 0 14px 32px rgba(8, 8, 16, 0.55), 0 0 0 1px rgba(181, 146, 240, 0.18);
     }
-    .profile-link .arrow { color: var(--amethyst); transition: transform .2s ease; }
-    .profile-link:hover .arrow { transform: translateX(4px); }
+    .btn-link:active {
+      transform: translateY(0) scale(0.98);
+    }
+    .btn-link .arrow {
+      color: var(--amethyst);
+      transition: transform 0.18s ease;
+    }
+    .btn-link:hover .arrow {
+      transform: translateX(4px);
+    }
+    .btn-link svg {
+      flex-shrink: 0;
+      color: var(--amethyst-bright);
+    }
 
-    /* ---------- signature: rotating amethyst block ---------- */
-    .stage {
-      justify-self: center;
-      perspective: 900px;
+    /* Interactive hint pill tucked softly in top-right */
+    .stage-controls {
+      justify-self: end;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      pointer-events: auto;
     }
-    .tilt {
-      transition: transform .25s ease-out;
-      transform-style: preserve-3d;
-    }
-    .cube {
-      --s: 190px;
-      position: relative;
-      width: var(--s);
-      height: var(--s);
-      transform-style: preserve-3d;
-      animation: spin 26s linear infinite;
-      transform: rotateX(-22deg) rotateY(0deg);
-    }
-    @keyframes spin {
-      from { transform: rotateX(-22deg) rotateY(0deg); }
-      to   { transform: rotateX(-22deg) rotateY(360deg); }
-    }
-    .face {
-      position: absolute;
-      width: var(--s);
-      height: var(--s);
-      background:
-        linear-gradient(135deg, rgba(181,146,240,0.20), rgba(124,91,212,0.10));
-      border: 1px solid rgba(181,146,240,0.55);
-      box-shadow:
-        inset 0 0 34px rgba(124,91,212,0.35),
-        inset 0 0 0 6px rgba(21,22,28,0.28);
-      backdrop-filter: blur(1px);
-    }
-    .face::after {
-      content: "";
-      position: absolute;
-      inset: 26%;
-      border: 1px solid rgba(181,146,240,0.22);
-    }
-    .f-front  { transform: translateZ(calc(var(--s) / 2)); }
-    .f-back   { transform: rotateY(180deg) translateZ(calc(var(--s) / 2)); }
-    .f-right  { transform: rotateY(90deg)  translateZ(calc(var(--s) / 2)); background: linear-gradient(135deg, rgba(124,91,212,0.22), rgba(124,91,212,0.06)); }
-    .f-left   { transform: rotateY(-90deg) translateZ(calc(var(--s) / 2)); background: linear-gradient(135deg, rgba(124,91,212,0.22), rgba(124,91,212,0.06)); }
-    .f-top    { transform: rotateX(90deg)  translateZ(calc(var(--s) / 2)); background: linear-gradient(135deg, rgba(181,146,240,0.30), rgba(181,146,240,0.12)); }
-    .f-bottom { transform: rotateX(-90deg) translateZ(calc(var(--s) / 2)); background: rgba(124,91,212,0.06); }
 
-    /* ---------- TOOLS ---------- */
-    .section { padding: 84px 0; }
+    .mini-action {
+      font-family: var(--mono);
+      font-size: 0.74rem;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      padding: 8px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--line-soft);
+      background: rgba(18, 20, 28, 0.58);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      cursor: pointer;
+      transition: color 0.18s ease, border-color 0.18s ease, background 0.18s ease, transform 0.18s ease;
+    }
+    .mini-action:hover {
+      color: var(--ink);
+      border-color: var(--line-hi);
+      background: var(--panel-hi);
+      transform: translateY(-1px);
+    }
+    .mini-action:active {
+      transform: scale(0.96);
+    }
+
+    /* ---------- TOOLS SECTION (ALWAYS VISIBLE IN FIRST VIEW) ---------- */
+    .tools-block {
+      pointer-events: auto;
+      margin-top: auto;
+    }
 
     .section-head {
       display: flex;
       align-items: baseline;
       justify-content: space-between;
-      gap: 20px;
-      margin-bottom: 40px;
+      gap: 16px;
+      margin-bottom: 14px;
       flex-wrap: wrap;
     }
     .section-head h2 {
       font-family: var(--mono);
       font-weight: 500;
-      font-size: 0.9rem;
-      letter-spacing: 0.2em;
+      font-size: 0.78rem;
+      letter-spacing: 0.22em;
       text-transform: uppercase;
       color: var(--ink);
     }
-    .section-note { color: var(--muted); font-size: 0.9rem; }
-
-    .tools {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 20px;
+    .section-note {
+      color: var(--muted);
+      font-size: 0.84rem;
     }
 
-    .tool {
+    .tools-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .tool-card {
+      position: relative;
       display: flex;
       flex-direction: column;
-      padding: 30px 30px 26px;
+      padding: 22px 22px 20px;
+      border-radius: 16px;
       background: var(--panel);
       border: 1px solid var(--line);
-      border-radius: 16px;
-      position: relative;
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      box-shadow: var(--shadow-card);
       overflow: hidden;
-      transition: border-color .22s ease, transform .22s ease, background .22s ease;
+      transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.22s ease, background 0.22s ease, box-shadow 0.22s ease;
+      cursor: pointer;
     }
-    .tool::before {
+    .tool-card::before {
       content: "";
       position: absolute;
-      left: 0; top: 0; bottom: 0;
+      left: 0;
+      top: 0;
+      bottom: 0;
       width: 3px;
-      background: linear-gradient(var(--amethyst), var(--amethyst-deep));
+      background: linear-gradient(180deg, var(--card-accent, var(--amethyst)), var(--amethyst-deep));
       transform: scaleY(0);
       transform-origin: top;
-      transition: transform .25s ease;
+      transition: transform 0.24s ease;
     }
-    .tool:hover {
-      border-color: rgba(181,146,240,0.4);
-      background: var(--panel-hi);
+    .tool-card:hover {
       transform: translateY(-4px);
+      border-color: var(--line-hi);
+      background: var(--panel-hi);
+      box-shadow: 0 18px 38px rgba(5, 6, 14, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.08);
     }
-    .tool:hover::before { transform: scaleY(1); }
+    .tool-card:hover::before {
+      transform: scaleY(1);
+    }
+    .tool-card:active {
+      transform: translateY(-1px) scale(0.99);
+    }
 
     .tool-tag {
       font-family: var(--mono);
-      font-size: 0.72rem;
-      letter-spacing: 0.08em;
-      color: var(--amethyst);
-      margin-bottom: 18px;
+      font-size: 0.7rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--card-accent, var(--amethyst));
+      margin-bottom: 10px;
     }
-    .tool h3 {
+
+    .tool-card h3 {
       font-family: var(--display);
       font-weight: 600;
-      font-size: 1.35rem;
+      font-size: 1.14rem;
       letter-spacing: -0.01em;
-      margin-bottom: 12px;
+      margin-bottom: 8px;
+      color: var(--ink);
     }
-    .tool p {
+
+    .tool-card p {
       color: var(--muted);
-      font-size: 0.96rem;
-      margin-bottom: 26px;
+      font-size: 0.88rem;
+      line-height: 1.5;
+      margin-bottom: 16px;
       flex-grow: 1;
     }
+
     .tool-open {
       font-family: var(--mono);
-      font-size: 0.85rem;
+      font-size: 0.8rem;
       color: var(--ink);
       display: inline-flex;
       align-items: center;
-      gap: 8px;
+      gap: 7px;
     }
-    .tool-open .arrow { color: var(--amethyst); transition: transform .2s ease; }
-    .tool:hover .tool-open .arrow { transform: translateX(5px); }
+    .tool-open .arrow {
+      color: var(--card-accent, var(--amethyst));
+      transition: transform 0.2s ease;
+    }
+    .tool-card:hover .tool-open .arrow {
+      transform: translateX(5px);
+    }
 
-    /* ---------- CONTACT / FOOTER ---------- */
-    .contact { border-top: 1px solid var(--line); }
-    .contact-row {
-      display: flex;
-      gap: 14px;
-      flex-wrap: wrap;
-    }
-    .contact-link {
-      display: inline-flex;
-      align-items: center;
-      gap: 10px;
-      font-family: var(--mono);
-      font-size: 0.9rem;
-      padding: 14px 18px;
-      border: 1px solid var(--line);
-      border-radius: 10px;
-      color: var(--muted);
-      transition: color .2s ease, border-color .2s ease, background .2s ease;
-    }
-    .contact-link:hover {
-      color: var(--ink);
-      border-color: var(--amethyst);
-      background: var(--panel);
-    }
-    .contact-link svg { flex-shrink: 0; }
-
+    /* ---------- FOOTER ---------- */
     footer {
-      padding: 40px 0 56px;
+      pointer-events: auto;
+      padding-top: 14px;
       border-top: 1px solid var(--line-soft);
       color: var(--muted);
       font-family: var(--mono);
-      font-size: 0.78rem;
+      font-size: 0.74rem;
       display: flex;
       justify-content: space-between;
-      gap: 16px;
+      align-items: center;
+      gap: 14px;
       flex-wrap: wrap;
     }
-
-    /* ---------- reveal on load ---------- */
-    .reveal {
-      opacity: 0;
-      transform: translateY(18px);
-      animation: rise .7s cubic-bezier(.2,.7,.2,1) forwards;
+    .footer-hint {
+      opacity: 0.8;
     }
-    .d1 { animation-delay: .05s; }
-    .d2 { animation-delay: .15s; }
-    .d3 { animation-delay: .25s; }
-    .d4 { animation-delay: .35s; }
-    @keyframes rise { to { opacity: 1; transform: translateY(0); } }
 
-    /* ---------- responsive ---------- */
-    @media (max-width: 760px) {
-      .hero-inner {
+    /* ---------- RESPONSIVE ---------- */
+    @media (max-width: 920px) {
+      .top-grid {
         grid-template-columns: 1fr;
-        gap: 8px;
-        padding: 96px 0 70px;
+        gap: 16px;
       }
-      .stage { grid-row: 1; justify-self: start; margin-bottom: 28px; }
-      .cube { --s: 118px; }
-      .lede { max-width: none; }
-      .tools { grid-template-columns: 1fr; }
-      .section { padding: 64px 0; }
+      .stage-controls {
+        justify-self: start;
+      }
+      .tools-grid {
+        grid-template-columns: 1fr;
+      }
+      .shell {
+        gap: 24px;
+      }
+      /* Give room between header buttons and Tools on mobile so character & island sit cleanly unobstructed */
+      .mobile-stage-spacer {
+        height: 270px;
+        pointer-events: none;
+      }
+    }
+
+    @media (min-width: 921px) {
+      .mobile-stage-spacer {
+        display: none;
+      }
     }
 
     @media (prefers-reduced-motion: reduce) {
-      html { scroll-behavior: auto; }
-      .cube { animation: none; }
-      .reveal { animation: none; opacity: 1; transform: none; }
-      .tilt { transition: none; }
+      .tool-card, .btn-link, .mini-action, #char-bubble {
+        transition: none;
+      }
     }
   </style>
 </head>
 <body>
-  <header class="hero">
-    <div class="grid-bg"></div>
-    <div class="wrap hero-inner">
-      <div class="hero-copy">
-        <div class="eyebrow hero-eyebrow reveal d1">Minecraft · Datapacks</div>
-        <h1 class="reveal d2">Hi — I'm <span class="accent">kabochaxa</span>.</h1>
-        <p class="lede reveal d3">I make Minecraft datapacks, and the small browser tools that help me build them. This is where they live.</p>
-        <a class="profile-link reveal d4" href="https://refate.net/@kabochaxa/">
-          My full profile <span class="arrow">→</span>
-        </a>
-      </div>
-      <div class="stage reveal d3" aria-hidden="true">
-        <div class="tilt" id="tilt">
-          <div class="cube">
-            <div class="face f-front"></div>
-            <div class="face f-back"></div>
-            <div class="face f-right"></div>
-            <div class="face f-left"></div>
-            <div class="face f-top"></div>
-            <div class="face f-bottom"></div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </header>
+  <canvas id="scene-canvas" aria-label="Interactive 3D Minecraft background featuring kabochaxa"></canvas>
+  <div class="vignette" aria-hidden="true"></div>
+  <div id="char-bubble" aria-hidden="true">Hi!</div>
 
-  <main>
-    <section class="section wrap" id="tools">
+  <div class="shell">
+    <header class="top-grid">
+      <div class="intro">
+        <div class="eyebrow">Minecraft · Datapacks</div>
+        <h1>Hi — I'm <span class="accent">kabochaxa</span>.</h1>
+        <p class="lede">I make Minecraft datapacks, and the small browser tools that help me build them. Everything lives right here.</p>
+        <nav class="action-row" aria-label="Profile and contact links">
+          <a id="link-profile" class="btn-link primary interactive-btn" href="https://refate.net/@kabochaxa/" data-accent="#b592f0" data-react="wave" data-label="Profile!">
+            My full profile <span class="arrow">→</span>
+          </a>
+          <a id="link-x" class="btn-link interactive-btn" href="https://x.com/kabochaxa" data-accent="#7dd3fc" data-react="hop" data-label="X / Twitter!">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.9 2H22l-7.4 8.5L23 22h-6.6l-5.2-6.8L5.3 22H2l7.9-9.1L1.5 2h6.8l4.7 6.2L18.9 2Zm-2.3 18h1.7L7.5 3.8H5.7L16.6 20Z"/></svg>
+            @kabochaxa
+          </a>
+          <a id="link-refate" class="btn-link interactive-btn" href="https://refate.net/@kabochaxa/" data-accent="#f5932e" data-react="spin" data-label="Refate!">
+            Refate profile <span class="arrow">→</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="stage-controls">
+        <button id="btn-wave" class="mini-action" type="button" title="Make kabochaxa wave">Wave</button>
+        <button id="btn-firework" class="mini-action" type="button" title="Launch Minecraft fireworks">Firework</button>
+      </div>
+    </header>
+
+    <div class="mobile-stage-spacer" aria-hidden="true"></div>
+
+    <main class="tools-block" id="tools">
       <div class="section-head">
         <h2>Tools</h2>
         <span class="section-note">Free, browser-based, nothing to install.</span>
       </div>
-      <div class="tools">
-        <a class="tool" href="https://kabochaxa.github.io/video-compression">
+      <div class="tools-grid">
+        <a id="tool-video-compression" class="tool-card interactive-btn" href="https://kabochaxa.github.io/video-compression" style="--card-accent: #b592f0;" data-accent="#b592f0" data-react="hop" data-label="Video Compressor!">
           <span class="tool-tag">video</span>
           <h3>Video Compression Tool</h3>
           <p>Compress video files right in your browser — handy for trimming showcase clips down to a size you can actually post.</p>
           <span class="tool-open">Open tool <span class="arrow">→</span></span>
         </a>
-        <a class="tool" href="https://kabochaxa.github.io/item-display-editor">
+
+        <a id="tool-item-display" class="tool-card interactive-btn" href="https://kabochaxa.github.io/item-display-editor" style="--card-accent: #f5932e;" data-accent="#f5932e" data-react="spin" data-label="Item Display!">
           <span class="tool-tag">transform</span>
           <h3>Item Display Rotation Editor</h3>
           <p>Set rotation, scale, and position for item_display entities, then copy the transform straight into your datapack.</p>
           <span class="tool-open">Open tool <span class="arrow">→</span></span>
         </a>
-        <a class="tool" href="https://kabochaxa.github.io/mp3-to-mp4">
+
+        <a id="tool-mp3-mp4" class="tool-card interactive-btn" href="https://kabochaxa.github.io/mp3-to-mp4" style="--card-accent: #6ee7b7;" data-accent="#6ee7b7" data-react="wave" data-label="MP3 → MP4!">
           <span class="tool-tag">audio</span>
           <h3>MP3 to MP4 Converter</h3>
-          <p>Turn an MP3 and a still image into an MP4 video, ready to upload anywhere that only accepts video. Everything runs locally in your browser.</p>
+          <p>Turn an MP3 and a still image into an MP4 video, ready to upload anywhere that only accepts video. Everything runs locally.</p>
           <span class="tool-open">Open tool <span class="arrow">→</span></span>
         </a>
       </div>
-    </section>
+    </main>
 
-    <section class="section contact wrap" id="contact">
-      <div class="section-head">
-        <h2>Contact</h2>
-        <span class="section-note">Best place to reach me.</span>
-      </div>
-      <div class="contact-row">
-        <a class="contact-link" href="https://x.com/kabochaxa">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M18.9 2H22l-7.4 8.5L23 22h-6.6l-5.2-6.8L5.3 22H2l7.9-9.1L1.5 2h6.8l4.7 6.2L18.9 2Zm-2.3 18h1.7L7.5 3.8H5.7L16.6 20Z"/></svg>
-          @kabochaxa
-        </a>
-        <a class="contact-link" href="https://refate.net/@kabochaxa/">
-          Refate profile
-        </a>
-      </div>
-    </section>
-  </main>
+    <footer>
+      <span>© <span id="year">2026</span> kabochaxa · kabochaxa.github.io</span>
+      <span class="footer-hint">Click anywhere in the background for fireworks</span>
+    </footer>
+  </div>
 
-  <footer class="wrap">
-    <span>© <span id="year">2026</span> kabochaxa</span>
-    <span>kabochaxa.github.io</span>
-  </footer>
+  <script type="module">
+    import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js';
 
-  <script>
-    // year
     document.getElementById('year').textContent = new Date().getFullYear();
 
-    // pointer tilt on the signature block (skipped for reduced motion / touch)
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const tilt = document.getElementById('tilt');
-    const hero = document.querySelector('.hero');
-    if (tilt && hero && !reduce && window.matchMedia('(hover: hover)').matches) {
-      hero.addEventListener('pointermove', (e) => {
-        const r = hero.getBoundingClientRect();
-        const x = (e.clientX - r.left) / r.width - 0.5;
-        const y = (e.clientY - r.top) / r.height - 0.5;
-        tilt.style.transform = `rotateY(${x * 16}deg) rotateX(${-y * 16}deg)`;
-      });
-      hero.addEventListener('pointerleave', () => {
-        tilt.style.transform = 'rotateY(0deg) rotateX(0deg)';
+    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const canvas = document.getElementById('scene-canvas');
+    const bubbleEl = document.getElementById('char-bubble');
+
+    // ---------- RENDERER, SCENE, CAMERA ----------
+    const renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      alpha: true,
+      powerPreference: 'high-performance'
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x111218, 0.042);
+
+    const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 80);
+
+    function getStageAnchor() {
+      const w = window.innerWidth;
+      if (w <= 920) {
+        return { x: 0.0, y: -1.35, z: 0.0, camX: 0, camY: 0.95, camZ: 8.6, lookY: 0.15 };
+      }
+      return { x: 1.85, y: 0.62, z: 0.0, camX: 0, camY: 1.55, camZ: 6.9, lookY: 0.92 };
+    }
+
+    let anchor = getStageAnchor();
+    camera.position.set(anchor.camX, anchor.camY, anchor.camZ);
+    camera.lookAt(0, anchor.lookY, 0);
+
+    // ---------- LIGHTING ----------
+    const hemiLight = new THREE.HemisphereLight(0xdcc8ff, 0x221b35, 1.25);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight(0xfff4e6, 1.65);
+    keyLight.position.set(4.5, 7.5, 6.0);
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0xb592f0, 1.35);
+    rimLight.position.set(-5.0, 3.5, -4.5);
+    scene.add(rimLight);
+
+    const pumpkinGlow = new THREE.PointLight(0xf5932e, 0.85, 10);
+    pumpkinGlow.position.set(2.5, 1.8, 2.2);
+    scene.add(pumpkinGlow);
+
+    // ---------- PIXEL TEXTURE HELPERS ----------
+    function createProceduralBlockTexture(baseHex, accentHex, speckleHex, borderHex) {
+      const size = 16;
+      const c = document.createElement('canvas');
+      c.width = size;
+      c.height = size;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = baseHex;
+      ctx.fillRect(0, 0, size, size);
+
+      // Subtle Minecraft-style pixel noise
+      let seed = baseHex.charCodeAt(1) * 97 + accentHex.charCodeAt(2) * 31;
+      const rand = () => {
+        seed = (seed * 16807) % 2147483647;
+        return (seed - 1) / 2147483646;
+      };
+      for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+          const r = rand();
+          if (r < 0.22) {
+            ctx.fillStyle = accentHex;
+            ctx.fillRect(x, y, 1, 1);
+          } else if (r < 0.34) {
+            ctx.fillStyle = speckleHex;
+            ctx.fillRect(x, y, 1, 1);
+          }
+        }
+      }
+      if (borderHex) {
+        ctx.strokeStyle = borderHex;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(0.5, 0.5, size - 1, size - 1);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.magFilter = THREE.NearestFilter;
+      tex.minFilter = THREE.NearestFilter;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    const amethystTex = createProceduralBlockTexture('#6e4eb8', '#8d6bd6', '#b592f0', 'rgba(220,200,255,0.45)');
+    const deepslateTex = createProceduralBlockTexture('#272936', '#1e202b', '#35384a', 'rgba(181,146,240,0.14)');
+    const obsidianTex = createProceduralBlockTexture('#191426', '#281e3f', '#4a3275', 'rgba(181,146,240,0.22)');
+
+    // ---------- FLOATING AMETHYST & MINECRAFT BACKGROUND WORLD ----------
+    const bgGroup = new THREE.Group();
+    scene.add(bgGroup);
+
+    const floatingBlocks = [];
+    const blockConfigs = [
+      { pos: [-4.2, 2.7, -4.6], scale: 0.72, type: 'amethyst', speed: 0.45 },
+      { pos: [4.6, 2.9, -4.2], scale: 0.85, type: 'wire-amethyst', speed: 0.35 },
+      { pos: [-2.8, -1.6, -3.5], scale: 0.52, type: 'deepslate', speed: 0.55 },
+      { pos: [5.4, -0.8, -5.0], scale: 0.68, type: 'obsidian', speed: 0.42 },
+      { pos: [0.4, 3.3, -6.2], scale: 0.95, type: 'wire-amethyst', speed: 0.28 },
+      { pos: [-5.6, 0.5, -5.5], scale: 0.64, type: 'amethyst', speed: 0.48 },
+      { pos: [3.2, -2.1, -3.8], scale: 0.48, type: 'deepslate', speed: 0.62 },
+      { pos: [-1.1, 2.4, -7.2], scale: 0.82, type: 'obsidian', speed: 0.32 }
+    ];
+
+    const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+    const edgesGeo = new THREE.EdgesGeometry(boxGeo);
+
+    for (const cfg of blockConfigs) {
+      let mesh;
+      if (cfg.type === 'wire-amethyst') {
+        const g = new THREE.Group();
+        const inner = new THREE.Mesh(
+          boxGeo,
+          new THREE.MeshStandardMaterial({
+            color: 0x9b72e8,
+            emissive: 0x4c2d96,
+            emissiveIntensity: 0.55,
+            roughness: 0.25,
+            metalness: 0.15,
+            transparent: true,
+            opacity: 0.34
+          })
+        );
+        const wire = new THREE.LineSegments(
+          edgesGeo,
+          new THREE.LineBasicMaterial({ color: 0xcab0ff, transparent: true, opacity: 0.72 })
+        );
+        g.add(inner, wire);
+        mesh = g;
+      } else {
+        const tex = cfg.type === 'amethyst' ? amethystTex : cfg.type === 'obsidian' ? obsidianTex : deepslateTex;
+        const mat = new THREE.MeshStandardMaterial({
+          map: tex,
+          roughness: cfg.type === 'amethyst' ? 0.32 : 0.78,
+          metalness: cfg.type === 'amethyst' ? 0.2 : 0.05,
+          emissive: cfg.type === 'amethyst' ? 0x3b2270 : 0x0b0a14,
+          emissiveIntensity: cfg.type === 'amethyst' ? 0.45 : 0.15
+        });
+        mesh = new THREE.Mesh(boxGeo, mat);
+      }
+      mesh.position.set(...cfg.pos);
+      mesh.scale.setScalar(cfg.scale);
+      mesh.rotation.set(Math.random() * 2, Math.random() * 2, Math.random() * 2);
+      bgGroup.add(mesh);
+      floatingBlocks.push({
+        mesh,
+        baseY: cfg.pos[1],
+        phase: Math.random() * Math.PI * 2,
+        speed: cfg.speed,
+        rotX: (Math.random() - 0.5) * 0.4,
+        rotY: (Math.random() * 0.45 + 0.18) * (Math.random() < 0.5 ? 1 : -1)
       });
     }
+
+    // Amethyst crystal clusters (Minecraft-style angled shards)
+    function createCrystalCluster(scale = 1) {
+      const cluster = new THREE.Group();
+      const shardMat = new THREE.MeshStandardMaterial({
+        color: 0xc5a3ff,
+        emissive: 0x6f47c9,
+        emissiveIntensity: 0.6,
+        roughness: 0.18,
+        metalness: 0.2,
+        transparent: true,
+        opacity: 0.86
+      });
+      const specs = [
+        [0, 0.28, 0, 0.14, 0.56, 0.14, 0.05, 0.2, 0.05],
+        [-0.14, 0.18, 0.08, 0.11, 0.36, 0.11, 0.25, 0.1, 0.38],
+        [0.14, 0.2, -0.06, 0.11, 0.4, 0.11, -0.22, -0.15, -0.34]
+      ];
+      for (const [x, y, z, w, h, d, rx, ry, rz] of specs) {
+        const s = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), shardMat);
+        s.position.set(x, y, z);
+        s.rotation.set(rx, ry, rz);
+        cluster.add(s);
+      }
+      cluster.scale.setScalar(scale);
+      return cluster;
+    }
+
+    const floatingCrystals = [];
+    const crystalSpots = [
+      [3.8, 0.6, -2.6, 0.9],
+      [-3.5, 1.5, -3.2, 0.8],
+      [0.6, -1.6, -4.4, 1.0],
+      [4.9, 1.7, -3.8, 0.7]
+    ];
+    for (const [x, y, z, sc] of crystalSpots) {
+      const c = createCrystalCluster(sc);
+      c.position.set(x, y, z);
+      c.rotation.set(Math.random() * 0.6, Math.random() * 3, Math.random() * 0.4);
+      bgGroup.add(c);
+      floatingCrystals.push({ mesh: c, baseY: y, phase: Math.random() * Math.PI * 2 });
+    }
+
+    // Floating pixel dust (amethyst & warm sparks)
+    const dustCount = 130;
+    const dustPositions = new Float32Array(dustCount * 3);
+    const dustColors = new Float32Array(dustCount * 3);
+    const dustSpeeds = new Float32Array(dustCount);
+    const palette = [
+      new THREE.Color(0xb592f0),
+      new THREE.Color(0xd8c3ff),
+      new THREE.Color(0x7c5bd4),
+      new THREE.Color(0xf5932e)
+    ];
+    for (let i = 0; i < dustCount; i++) {
+      dustPositions[i * 3] = (Math.random() - 0.5) * 16;
+      dustPositions[i * 3 + 1] = (Math.random() - 0.5) * 10;
+      dustPositions[i * 3 + 2] = -1.5 - Math.random() * 9;
+      dustSpeeds[i] = 0.14 + Math.random() * 0.3;
+      const col = palette[i % 9 === 0 ? 3 : i % 3];
+      dustColors[i * 3] = col.r;
+      dustColors[i * 3 + 1] = col.g;
+      dustColors[i * 3 + 2] = col.b;
+    }
+    const dustGeo = new THREE.BufferGeometry();
+    dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPositions, 3));
+    dustGeo.setAttribute('color', new THREE.BufferAttribute(dustColors, 3));
+    const dustMat = new THREE.PointsMaterial({
+      size: 0.085,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.72,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    const dustPoints = new THREE.Points(dustGeo, dustMat);
+    scene.add(dustPoints);
+
+    // Subtle floating platform beneath the character
+    const islandGroup = new THREE.Group();
+    const platformBlocks = [
+      { x: 0, y: -0.25, z: 0, w: 2.3, h: 0.34, d: 1.5, tex: deepslateTex },
+      { x: -0.95, y: -0.45, z: -0.2, w: 0.65, h: 0.36, d: 0.65, tex: obsidianTex },
+      { x: 0.92, y: -0.42, z: 0.15, w: 0.6, h: 0.32, d: 0.6, tex: amethystTex },
+      { x: 0.1, y: -0.58, z: -0.1, w: 1.15, h: 0.34, d: 0.85, tex: obsidianTex }
+    ];
+    for (const b of platformBlocks) {
+      const m = new THREE.Mesh(
+        new THREE.BoxGeometry(b.w, b.h, b.d),
+        new THREE.MeshStandardMaterial({
+          map: b.tex,
+          roughness: 0.72,
+          metalness: 0.08,
+          emissive: b.tex === amethystTex ? 0x3b2270 : 0x090a12,
+          emissiveIntensity: b.tex === amethystTex ? 0.35 : 0.12
+        })
+      );
+      m.position.set(b.x, b.y, b.z);
+      islandGroup.add(m);
+    }
+    const islandCrystal = createCrystalCluster(0.55);
+    islandCrystal.position.set(0.95, -0.24, -0.35);
+    islandGroup.add(islandCrystal);
+
+    // Soft contact shadow disc on the platform
+    const shadowCanvas = document.createElement('canvas');
+    shadowCanvas.width = 64;
+    shadowCanvas.height = 64;
+    const sctx = shadowCanvas.getContext('2d');
+    const grad = sctx.createRadialGradient(32, 32, 4, 32, 32, 30);
+    grad.addColorStop(0, 'rgba(0,0,0,0.52)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    sctx.fillStyle = grad;
+    sctx.fillRect(0, 0, 64, 64);
+    const contactShadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.95, 0.95),
+      new THREE.MeshBasicMaterial({
+        map: new THREE.CanvasTexture(shadowCanvas),
+        transparent: true,
+        depthWrite: false
+      })
+    );
+    contactShadow.rotation.x = -Math.PI / 2;
+    contactShadow.position.y = -0.072;
+    islandGroup.add(contactShadow);
+
+    islandGroup.position.set(anchor.x, anchor.y, anchor.z);
+    scene.add(islandGroup);
+
+    // ---------- MINECRAFT 3D SKIN BUILDER (SLIM / ALEX 64x64 + 2ND LAYER) ----------
+    function setFaceUV(uvAttr, faceIndex, px, py, pw, ph, flipX = false, flipY = false) {
+      const u1 = px / 64;
+      const u2 = (px + pw) / 64;
+      const v1 = 1 - (py + ph) / 64;
+      const v2 = 1 - py / 64;
+
+      const left = flipX ? u2 : u1;
+      const right = flipX ? u1 : u2;
+      const bottom = flipY ? v2 : v1;
+      const top = flipY ? v1 : v2;
+
+      const i = faceIndex * 4;
+      uvAttr.setXY(i + 0, left, top);
+      uvAttr.setXY(i + 1, right, top);
+      uvAttr.setXY(i + 2, left, bottom);
+      uvAttr.setXY(i + 3, right, bottom);
+    }
+
+    function createSkinBox(w, h, d, u, v, material, inflate = 0) {
+      const unit = 1 / 16; // 16 Minecraft pixels = 1 world unit
+      const geo = new THREE.BoxGeometry(
+        (w + inflate * 2) * unit,
+        (h + inflate * 2) * unit,
+        (d + inflate * 2) * unit
+      );
+      const uv = geo.attributes.uv;
+
+      // BoxGeometry face order: 0:+X (char left), 1:-X (char right), 2:+Y (top), 3:-Y (bottom), 4:+Z (front), 5:-Z (back)
+      setFaceUV(uv, 0, u + d + w, v + d, d, h);      // +X (character's left)
+      setFaceUV(uv, 1, u, v + d, d, h);              // -X (character's right)
+      setFaceUV(uv, 2, u + d, v, w, d);              // +Y (top)
+      setFaceUV(uv, 3, u + d + w, v, w, d, false, true); // -Y (bottom)
+      setFaceUV(uv, 4, u + d, v + d, w, h);          // +Z (front)
+      setFaceUV(uv, 5, u + d + w + d, v + d, w, h);  // -Z (back)
+      uv.needsUpdate = true;
+
+      return new THREE.Mesh(geo, material);
+    }
+
+    const baseSkinMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.72,
+      metalness: 0.04
+    });
+    const overlaySkinMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.68,
+      metalness: 0.04,
+      transparent: true,
+      alphaTest: 0.1,
+      side: THREE.DoubleSide
+    });
+
+    function buildMinecraftCharacter() {
+      const root = new THREE.Group();
+      const bodyRig = new THREE.Group();
+      root.add(bodyRig);
+
+      // Dimensions in pixels (16px = 1 unit; total height = 32px = 2.0 units)
+      // Legs pivot at hip (y = 12/16 = 0.75)
+      const rightLegPivot = new THREE.Group();
+      rightLegPivot.position.set(-2 / 16, 12 / 16, 0);
+      const rightLeg = createSkinBox(4, 12, 4, 0, 16, baseSkinMat);
+      rightLeg.position.y = -6 / 16;
+      const rightPants = createSkinBox(4, 12, 4, 0, 32, overlaySkinMat, 0.25);
+      rightPants.position.y = -6 / 16;
+      rightLegPivot.add(rightLeg, rightPants);
+      bodyRig.add(rightLegPivot);
+
+      const leftLegPivot = new THREE.Group();
+      leftLegPivot.position.set(2 / 16, 12 / 16, 0);
+      const leftLeg = createSkinBox(4, 12, 4, 16, 48, baseSkinMat);
+      leftLeg.position.y = -6 / 16;
+      const leftPants = createSkinBox(4, 12, 4, 0, 48, overlaySkinMat, 0.25);
+      leftPants.position.y = -6 / 16;
+      leftLegPivot.add(leftLeg, leftPants);
+      bodyRig.add(leftLegPivot);
+
+      // Torso (y = 12..24 -> center 18/16)
+      const torsoGroup = new THREE.Group();
+      torsoGroup.position.set(0, 12 / 16, 0);
+      const torso = createSkinBox(8, 12, 4, 16, 16, baseSkinMat);
+      torso.position.y = 6 / 16;
+      const jacket = createSkinBox(8, 12, 4, 16, 32, overlaySkinMat, 0.26);
+      jacket.position.y = 6 / 16;
+      torsoGroup.add(torso, jacket);
+      bodyRig.add(torsoGroup);
+
+      // Head pivot at neck (y = 24/16 = 1.5 -> relative to torsoGroup y = 12/16)
+      const headPivot = new THREE.Group();
+      headPivot.position.set(0, 12 / 16, 0);
+      const head = createSkinBox(8, 8, 8, 0, 0, baseSkinMat);
+      head.position.y = 4 / 16;
+      const hat = createSkinBox(8, 8, 8, 32, 0, overlaySkinMat, 0.45);
+      hat.position.y = 4 / 16;
+      headPivot.add(head, hat);
+      torsoGroup.add(headPivot);
+
+      // Slim Arms (3x12x4) pivot at shoulder (y = 10/16 relative to torsoGroup)
+      const rightArmPivot = new THREE.Group();
+      rightArmPivot.position.set(-5.5 / 16, 10 / 16, 0);
+      const rightArm = createSkinBox(3, 12, 4, 40, 16, baseSkinMat);
+      rightArm.position.y = -4 / 16;
+      const rightSleeve = createSkinBox(3, 12, 4, 40, 32, overlaySkinMat, 0.25);
+      rightSleeve.position.y = -4 / 16;
+      rightArmPivot.add(rightArm, rightSleeve);
+      torsoGroup.add(rightArmPivot);
+
+      const leftArmPivot = new THREE.Group();
+      leftArmPivot.position.set(5.5 / 16, 10 / 16, 0);
+      const leftArm = createSkinBox(3, 12, 4, 32, 48, baseSkinMat);
+      leftArm.position.y = -4 / 16;
+      const leftSleeve = createSkinBox(3, 12, 4, 48, 48, overlaySkinMat, 0.25);
+      leftSleeve.position.y = -4 / 16;
+      leftArmPivot.add(leftArm, leftSleeve);
+      torsoGroup.add(leftArmPivot);
+
+      // Invisible hit box for easy clicking on the character
+      const hitMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(1.15, 2.2, 0.9),
+        new THREE.MeshBasicMaterial({ visible: false })
+      );
+      hitMesh.position.y = 1.05;
+      hitMesh.name = 'character-hitbox';
+      bodyRig.add(hitMesh);
+
+      return {
+        root,
+        bodyRig,
+        torsoGroup,
+        headPivot,
+        rightArmPivot,
+        leftArmPivot,
+        rightLegPivot,
+        leftLegPivot,
+        hitMesh
+      };
+    }
+
+    const character = buildMinecraftCharacter();
+    character.root.scale.setScalar(1.06);
+    scene.add(character.root);
+
+    // Load fixed local kabochaxa skin texture
+    function loadSkinTexture() {
+      const loader = new THREE.TextureLoader();
+      loader.load('./assets/kabochaxa-skin.png', (tex) => {
+        tex.magFilter = THREE.NearestFilter;
+        tex.minFilter = THREE.NearestFilter;
+        tex.generateMipmaps = false;
+        tex.colorSpace = THREE.SRGBColorSpace;
+        baseSkinMat.map = tex;
+        baseSkinMat.needsUpdate = true;
+        overlaySkinMat.map = tex;
+        overlaySkinMat.needsUpdate = true;
+      });
+    }
+    loadSkinTexture();
+
+    // ---------- SPEECH BUBBLE ----------
+    let bubbleTimer = null;
+    function showBubble(text, duration = 2600) {
+      bubbleEl.textContent = text;
+      bubbleEl.classList.add('show');
+      if (bubbleTimer) clearTimeout(bubbleTimer);
+      bubbleTimer = setTimeout(() => {
+        bubbleEl.classList.remove('show');
+      }, duration);
+    }
+
+    // ---------- FIREWORK & BLOCK EXPLOSION PARTICLES ----------
+    const burstParticles = [];
+    const miniBlockGeo = new THREE.BoxGeometry(0.11, 0.11, 0.11);
+    const sparkGeo = new THREE.BoxGeometry(0.065, 0.065, 0.065);
+
+    function spawnFirework(worldPos, primaryHex = '#b592f0', count = 28) {
+      if (prefersReduced) return;
+      const baseColor = new THREE.Color(primaryHex);
+      const colors = [
+        baseColor,
+        new THREE.Color(0xf5932e),
+        new THREE.Color(0xd8c3ff),
+        new THREE.Color(0x6ee7b7),
+        new THREE.Color(0xffffff)
+      ];
+
+      for (let i = 0; i < count; i++) {
+        const isBlock = i % 3 === 0;
+        const col = colors[i % colors.length];
+        const mat = new THREE.MeshStandardMaterial({
+          color: col,
+          emissive: col,
+          emissiveIntensity: isBlock ? 0.45 : 1.15,
+          roughness: 0.35,
+          transparent: true,
+          opacity: 1
+        });
+        const mesh = new THREE.Mesh(isBlock ? miniBlockGeo : sparkGeo, mat);
+        mesh.position.copy(worldPos);
+
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos(2 * Math.random() - 1);
+        const speed = (isBlock ? 2.2 : 3.2) + Math.random() * 2.8;
+        const vel = new THREE.Vector3(
+          Math.sin(phi) * Math.cos(theta) * speed,
+          Math.cos(phi) * speed + 1.4,
+          Math.sin(phi) * Math.sin(theta) * speed * 0.65
+        );
+
+        scene.add(mesh);
+        burstParticles.push({
+          mesh,
+          vel,
+          rotVel: new THREE.Vector3(
+            (Math.random() - 0.5) * 10,
+            (Math.random() - 0.5) * 10,
+            (Math.random() - 0.5) * 10
+          ),
+          life: 0,
+          maxLife: 0.75 + Math.random() * 0.55
+        });
+      }
+    }
+
+    function screenToWorld(clientX, clientY, targetZ = 0.2) {
+      const ndcX = (clientX / window.innerWidth) * 2 - 1;
+      const ndcY = -(clientY / window.innerHeight) * 2 + 1;
+      const vec = new THREE.Vector3(ndcX, ndcY, 0.5).unproject(camera);
+      const dir = vec.sub(camera.position).normalize();
+      const dist = (targetZ - camera.position.z) / dir.z;
+      return camera.position.clone().add(dir.multiplyScalar(dist));
+    }
+
+    // ---------- CHARACTER STATE MACHINE ----------
+    // States: 'enter', 'wave', 'idle', 'walk', 'hop', 'spin'
+    const charState = {
+      mode: prefersReduced ? 'idle' : 'enter',
+      timer: 0,
+      nextActionIn: 3.2,
+      pos: new THREE.Vector3(
+        prefersReduced ? anchor.x : anchor.x + 5.2,
+        anchor.y,
+        anchor.z
+      ),
+      targetPos: new THREE.Vector3(anchor.x, anchor.y, anchor.z),
+      facingY: prefersReduced ? -0.25 : -Math.PI * 0.5,
+      targetFacingY: -0.25,
+      velY: 0,
+      jumpY: 0,
+      spinProgress: 0,
+      waveDuration: 2.8,
+      walkPhase: 0,
+      hoveredButtonPos: null
+    };
+
+    character.root.position.copy(charState.pos);
+    character.root.rotation.y = charState.facingY;
+
+    function triggerWave(message = 'Hi! 👋') {
+      charState.mode = 'wave';
+      charState.timer = 0;
+      charState.waveDuration = 2.4;
+      charState.targetFacingY = -0.22;
+      if (message) showBubble(message, 2300);
+    }
+
+    function triggerHop(message = null) {
+      if (charState.jumpY <= 0.02) {
+        charState.velY = 4.6;
+      }
+      if (charState.mode !== 'enter') {
+        charState.mode = 'hop';
+        charState.timer = 0;
+      }
+      if (message) showBubble(message, 1800);
+    }
+
+    function triggerSpin(message = null) {
+      charState.mode = 'spin';
+      charState.timer = 0;
+      charState.spinProgress = 0;
+      if (charState.jumpY <= 0.02) charState.velY = 4.2;
+      if (message) showBubble(message, 1800);
+    }
+
+    // ---------- POINTER & UI INTERACTIONS ----------
+    const pointer = { x: 0, y: 0, active: false };
+    const raycaster = new THREE.Raycaster();
+
+    window.addEventListener('pointermove', (e) => {
+      pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      pointer.active = true;
+    });
+
+    // Hovering any button makes kabochaxa look at it and react
+    document.querySelectorAll('.interactive-btn').forEach((btn) => {
+      btn.addEventListener('pointerenter', () => {
+        const rect = btn.getBoundingClientRect();
+        const cx = rect.left + rect.width * 0.5;
+        const cy = rect.top + rect.height * 0.5;
+        const wp = screenToWorld(cx, cy, 0.2);
+        charState.hoveredButtonPos = wp;
+
+        // Turn gently toward hovered button
+        const dx = wp.x - charState.pos.x;
+        const dz = wp.z - charState.pos.z + 2.4;
+        charState.targetFacingY = Math.atan2(dx, dz) * 0.65;
+
+        const accent = btn.dataset.accent || '#b592f0';
+        pumpkinGlow.color.set(accent);
+
+        if (charState.mode !== 'enter' && !prefersReduced) {
+          const react = btn.dataset.react;
+          if (react === 'wave') {
+            charState.mode = 'wave';
+            charState.timer = 0;
+            charState.waveDuration = 1.5;
+          } else if (react === 'hop') {
+            if (charState.jumpY <= 0.02) charState.velY = 3.4;
+          } else if (react === 'spin') {
+            if (charState.jumpY <= 0.02) charState.velY = 3.2;
+          }
+          if (btn.dataset.label) {
+            showBubble(btn.dataset.label, 1400);
+          }
+        }
+      });
+
+      btn.addEventListener('pointerleave', () => {
+        charState.hoveredButtonPos = null;
+        pumpkinGlow.color.set(0xf5932e);
+      });
+
+      // Clicking a button fires celebratory fireworks & block burst!
+      btn.addEventListener('click', (e) => {
+        const rect = btn.getBoundingClientRect();
+        const cx = e.clientX || rect.left + rect.width * 0.5;
+        const cy = e.clientY || rect.top + rect.height * 0.5;
+        const wp = screenToWorld(cx, cy, 0.4);
+        const accent = btn.dataset.accent || '#b592f0';
+        spawnFirework(wp, accent, 34);
+        triggerHop('Let\'s go!');
+
+        // Preserve modifier clicks / middle clicks immediately
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0 || prefersReduced) {
+          return;
+        }
+        const href = btn.getAttribute('href');
+        if (href && !href.startsWith('#')) {
+          e.preventDefault();
+          setTimeout(() => {
+            window.location.href = href;
+          }, 260);
+        }
+      });
+    });
+
+    // Top-right mini fun buttons
+    document.getElementById('btn-wave').addEventListener('click', (e) => {
+      e.stopPropagation();
+      const greetings = ['Hi! 👋', 'Hey there!', 'Welcome!', 'Yo! 🎃'];
+      triggerWave(greetings[Math.floor(Math.random() * greetings.length)]);
+    });
+
+    document.getElementById('btn-firework').addEventListener('click', (e) => {
+      e.stopPropagation();
+      const p1 = new THREE.Vector3(anchor.x + (Math.random() - 0.5) * 2.4, anchor.y + 2.1 + Math.random() * 0.8, -0.4);
+      const p2 = new THREE.Vector3(anchor.x - 1.8 + (Math.random() - 0.5) * 1.4, anchor.y + 1.8 + Math.random() * 0.9, -0.6);
+      spawnFirework(p1, '#b592f0', 34);
+      setTimeout(() => spawnFirework(p2, '#f5932e', 30), 140);
+      triggerSpin('Boom! ✨');
+    });
+
+    // Clicking anywhere on the 3D background canvas
+    canvas.addEventListener('pointerdown', (e) => {
+      const ndc = new THREE.Vector2(
+        (e.clientX / window.innerWidth) * 2 - 1,
+        -(e.clientY / window.innerHeight) * 2 + 1
+      );
+      raycaster.setFromCamera(ndc, camera);
+      const hits = raycaster.intersectObject(character.hitMesh, false);
+
+      if (hits.length > 0) {
+        // Clicked on kabochaxa!
+        const headPos = charState.pos.clone().add(new THREE.Vector3(0, 1.85, 0.2));
+        spawnFirework(headPos, '#f5932e', 36);
+        const lines = ['Whoa! 🎃', 'Hehe ✨', 'Datapacks!', 'Hi!! 👋'];
+        triggerSpin(lines[Math.floor(Math.random() * lines.length)]);
+      } else {
+        // Clicked empty background -> firework + character looks & hops
+        const wp = screenToWorld(e.clientX, e.clientY, -0.4);
+        const randColors = ['#b592f0', '#f5932e', '#6ee7b7', '#7dd3fc'];
+        spawnFirework(wp, randColors[Math.floor(Math.random() * randColors.length)], 32);
+
+        const dx = wp.x - charState.pos.x;
+        charState.targetFacingY = Math.max(-1.0, Math.min(1.0, dx * 0.35));
+        if (charState.mode !== 'enter') {
+          triggerHop();
+        }
+      }
+    });
+
+    // Ambient background fireworks every so often
+    let ambientFireworkTimer = 4.5;
+
+    // ---------- RESIZE HANDLER ----------
+    window.addEventListener('resize', () => {
+      const prevAnchorX = anchor.x;
+      anchor = getStageAnchor();
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+
+      camera.position.set(anchor.camX, anchor.camY, anchor.camZ);
+      camera.lookAt(0, anchor.lookY, 0);
+
+      islandGroup.position.set(anchor.x, anchor.y, anchor.z);
+      charState.pos.x += (anchor.x - prevAnchorX);
+      charState.pos.y = anchor.y;
+      charState.targetPos.x = anchor.x;
+      charState.targetPos.y = anchor.y;
+    });
+
+    // ---------- ANIMATION LOOP ----------
+    const clock = new THREE.Clock();
+    const headWorldPos = new THREE.Vector3();
+
+    function lerpAngle(a, b, t) {
+      let diff = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
+      if (diff < -Math.PI) diff += Math.PI * 2;
+      return a + diff * t;
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.getElapsedTime();
+
+      // 1. Background floating blocks & crystals
+      if (!prefersReduced) {
+        for (const item of floatingBlocks) {
+          item.mesh.position.y = item.baseY + Math.sin(elapsed * item.speed + item.phase) * 0.28;
+          item.mesh.rotation.x += item.rotX * dt;
+          item.mesh.rotation.y += item.rotY * dt;
+        }
+        for (const item of floatingCrystals) {
+          item.mesh.position.y = item.baseY + Math.sin(elapsed * 0.9 + item.phase) * 0.2;
+          item.mesh.rotation.y += 0.35 * dt;
+        }
+
+        // Subtle floating motion on character island
+        islandGroup.position.y = anchor.y + Math.sin(elapsed * 1.15) * 0.055;
+
+        // Rising pixel dust
+        const posArr = dustGeo.attributes.position.array;
+        for (let i = 0; i < dustCount; i++) {
+          posArr[i * 3 + 1] += dustSpeeds[i] * dt;
+          if (posArr[i * 3 + 1] > 5.2) {
+            posArr[i * 3 + 1] = -4.8;
+          }
+        }
+        dustGeo.attributes.position.needsUpdate = true;
+
+        // Gentle camera parallax
+        if (pointer.active) {
+          camera.position.x += (anchor.camX + pointer.x * 0.28 - camera.position.x) * 3.0 * dt;
+          camera.position.y += (anchor.camY + pointer.y * 0.18 - camera.position.y) * 3.0 * dt;
+          camera.lookAt(0, anchor.lookY, 0);
+        }
+
+        // Occasional ambient fireworks in the distance
+        ambientFireworkTimer -= dt;
+        if (ambientFireworkTimer <= 0) {
+          ambientFireworkTimer = 6.5 + Math.random() * 6.0;
+          const fx = new THREE.Vector3(
+            (Math.random() - 0.5) * 8.5,
+            1.6 + Math.random() * 2.2,
+            -3.2 - Math.random() * 2.8
+          );
+          const cols = ['#b592f0', '#f5932e', '#6ee7b7'];
+          spawnFirework(fx, cols[Math.floor(Math.random() * cols.length)], 18);
+        }
+      }
+
+      // 2. Character State Machine & Animation
+      charState.timer += dt;
+
+      // Gravity for jumps
+      if (charState.jumpY > 0 || charState.velY !== 0) {
+        charState.jumpY += charState.velY * dt;
+        charState.velY -= 14.5 * dt;
+        if (charState.jumpY <= 0) {
+          charState.jumpY = 0;
+          charState.velY = 0;
+        }
+      }
+
+      // Target limb poses
+      let rArmX = 0, rArmZ = 0.06;
+      let lArmX = 0, lArmZ = -0.06;
+      let rLegX = 0, lLegX = 0;
+      let bodyBob = 0;
+
+      if (charState.mode === 'enter') {
+        // Walk in from the right edge of the screen!
+        const dx = charState.targetPos.x - charState.pos.x;
+        const step = Math.min(Math.abs(dx), 2.55 * dt);
+        charState.pos.x += Math.sign(dx) * step;
+        charState.targetFacingY = dx < 0 ? -Math.PI * 0.48 : Math.PI * 0.48;
+        charState.walkPhase += dt * 10.5;
+
+        const swing = Math.sin(charState.walkPhase) * 0.68;
+        rLegX = swing;
+        lLegX = -swing;
+        lArmX = swing * 0.72;
+        // Start raising right hand enthusiastically as kabochaxa walks in!
+        rArmX = -2.45;
+        rArmZ = 0.35 + Math.sin(elapsed * 14) * 0.32;
+        bodyBob = Math.abs(Math.sin(charState.walkPhase)) * 0.06;
+
+        if (Math.abs(dx) < 0.06) {
+          charState.pos.x = charState.targetPos.x;
+          charState.mode = 'wave';
+          charState.timer = 0;
+          charState.waveDuration = 2.8;
+          charState.targetFacingY = -0.24;
+          charState.velY = 3.2; // Little excited hop on arrival!
+          showBubble('Hi! Welcome 👋', 3200);
+          spawnFirework(
+            new THREE.Vector3(charState.pos.x, charState.pos.y + 2.2, charState.pos.z - 0.3),
+            '#b592f0',
+            22
+          );
+        }
+      } else if (charState.mode === 'wave') {
+        // Energetic waving hello!
+        const wave = Math.sin(charState.timer * 13.5);
+        rArmX = -2.72;
+        rArmZ = 0.25 + wave * 0.38;
+        lArmX = Math.sin(elapsed * 2.2) * 0.08;
+        lArmZ = -0.14;
+        bodyBob = Math.abs(wave) * 0.025;
+
+        if (charState.timer >= charState.waveDuration) {
+          charState.mode = 'idle';
+          charState.timer = 0;
+          charState.nextActionIn = 2.5 + Math.random() * 2.5;
+        }
+      } else if (charState.mode === 'walk') {
+        const dx = charState.targetPos.x - charState.pos.x;
+        const dz = charState.targetPos.z - charState.pos.z;
+        const dist = Math.hypot(dx, dz);
+
+        if (dist < 0.05) {
+          charState.mode = 'idle';
+          charState.timer = 0;
+          charState.targetFacingY = -0.22 + (Math.random() - 0.5) * 0.35;
+          charState.nextActionIn = 2.4 + Math.random() * 3.0;
+        } else {
+          const speed = 1.15;
+          const step = Math.min(dist, speed * dt);
+          charState.pos.x += (dx / dist) * step;
+          charState.pos.z += (dz / dist) * step;
+          charState.targetFacingY = Math.atan2(dx, dz);
+          charState.walkPhase += dt * 8.5;
+
+          const swing = Math.sin(charState.walkPhase) * 0.62;
+          rLegX = swing;
+          lLegX = -swing;
+          rArmX = -swing * 0.68;
+          lArmX = swing * 0.68;
+          bodyBob = Math.abs(Math.sin(charState.walkPhase)) * 0.045;
+        }
+      } else if (charState.mode === 'hop') {
+        rArmX = -2.1;
+        lArmX = -2.1;
+        rArmZ = 0.25;
+        lArmZ = -0.25;
+        rLegX = 0.25;
+        lLegX = -0.25;
+        if (charState.timer > 0.65 && charState.jumpY <= 0.01) {
+          charState.mode = 'idle';
+          charState.timer = 0;
+          charState.nextActionIn = 2.8 + Math.random() * 2.5;
+        }
+      } else if (charState.mode === 'spin') {
+        charState.spinProgress += dt * 2.2;
+        charState.facingY += dt * Math.PI * 3.6;
+        rArmX = -1.6;
+        lArmX = -1.6;
+        rArmZ = 0.5;
+        lArmZ = -0.5;
+        if (charState.spinProgress >= 1.0) {
+          charState.mode = 'idle';
+          charState.timer = 0;
+          charState.targetFacingY = -0.22;
+          charState.nextActionIn = 2.6 + Math.random() * 2.8;
+        }
+      } else {
+        // Idle breathing + autonomous playful behavior
+        const breath = Math.sin(elapsed * 2.4);
+        rArmX = breath * 0.06;
+        lArmX = -breath * 0.06;
+        rArmZ = 0.08 + Math.sin(elapsed * 1.7) * 0.03;
+        lArmZ = -0.08 - Math.sin(elapsed * 1.7) * 0.03;
+        bodyBob = breath * 0.018;
+
+        if (!prefersReduced && !charState.hoveredButtonPos) {
+          charState.nextActionIn -= dt;
+          if (charState.nextActionIn <= 0) {
+            const roll = Math.random();
+            if (roll < 0.48) {
+              // Stroll somewhere on the floating platform
+              charState.mode = 'walk';
+              charState.timer = 0;
+              charState.targetPos.set(
+                anchor.x + (Math.random() - 0.5) * 1.35,
+                anchor.y,
+                anchor.z + (Math.random() - 0.5) * 0.65
+              );
+            } else if (roll < 0.72) {
+              triggerWave(Math.random() < 0.45 ? 'Hey! 👋' : null);
+            } else if (roll < 0.9) {
+              triggerHop();
+            } else {
+              triggerSpin();
+            }
+          }
+        }
+      }
+
+      // Smoothly apply body position & rotation
+      const islandFloatOffset = prefersReduced ? 0 : Math.sin(elapsed * 1.15) * 0.055;
+      character.root.position.set(
+        charState.pos.x,
+        anchor.y + islandFloatOffset - 0.07 + charState.jumpY + bodyBob,
+        charState.pos.z
+      );
+
+      if (charState.mode !== 'spin') {
+        charState.facingY = lerpAngle(charState.facingY, charState.targetFacingY, Math.min(1, 7.5 * dt));
+      }
+      character.root.rotation.y = charState.facingY;
+
+      // Keep contact shadow under character on the platform
+      contactShadow.position.x = charState.pos.x - anchor.x;
+      contactShadow.position.z = charState.pos.z - anchor.z;
+      const shadowScale = Math.max(0.45, 1 - charState.jumpY * 0.32);
+      contactShadow.scale.setScalar(shadowScale);
+
+      // Smoothly interpolate limbs
+      const limbLerp = Math.min(1, 14 * dt);
+      character.rightArmPivot.rotation.x += (rArmX - character.rightArmPivot.rotation.x) * limbLerp;
+      character.rightArmPivot.rotation.z += (rArmZ - character.rightArmPivot.rotation.z) * limbLerp;
+      character.leftArmPivot.rotation.x += (lArmX - character.leftArmPivot.rotation.x) * limbLerp;
+      character.leftArmPivot.rotation.z += (lArmZ - character.leftArmPivot.rotation.z) * limbLerp;
+      character.rightLegPivot.rotation.x += (rLegX - character.rightLegPivot.rotation.x) * limbLerp;
+      character.leftLegPivot.rotation.x += (lLegX - character.leftLegPivot.rotation.x) * limbLerp;
+
+      // Head tracks cursor or hovered button!
+      let targetHeadY = 0;
+      let targetHeadX = 0;
+      if (charState.mode !== 'enter' && !prefersReduced) {
+        if (charState.hoveredButtonPos) {
+          const dx = charState.hoveredButtonPos.x - charState.pos.x;
+          const dy = charState.hoveredButtonPos.y - (charState.pos.y + 1.6);
+          targetHeadY = Math.max(-0.65, Math.min(0.65, dx * 0.28 - charState.facingY * 0.5));
+          targetHeadX = Math.max(-0.4, Math.min(0.4, -dy * 0.24));
+        } else if (pointer.active) {
+          targetHeadY = Math.max(-0.62, Math.min(0.62, pointer.x * 0.55 - charState.facingY * 0.4));
+          targetHeadX = Math.max(-0.36, Math.min(0.36, -pointer.y * 0.38));
+        } else {
+          targetHeadY = Math.sin(elapsed * 0.8) * 0.18;
+          targetHeadX = Math.sin(elapsed * 0.55) * 0.06;
+        }
+      }
+      character.headPivot.rotation.y += (targetHeadY - character.headPivot.rotation.y) * Math.min(1, 8 * dt);
+      character.headPivot.rotation.x += (targetHeadX - character.headPivot.rotation.x) * Math.min(1, 8 * dt);
+
+      // Update speech bubble screen position anchored above character's head
+      if (bubbleEl.classList.contains('show')) {
+        headWorldPos.set(
+          character.root.position.x,
+          character.root.position.y + 2.38,
+          character.root.position.z
+        );
+        headWorldPos.project(camera);
+        const bx = (headWorldPos.x * 0.5 + 0.5) * window.innerWidth;
+        const by = (-headWorldPos.y * 0.5 + 0.5) * window.innerHeight;
+        bubbleEl.style.left = `${Math.max(70, Math.min(window.innerWidth - 70, bx))}px`;
+        bubbleEl.style.top = `${Math.max(54, Math.min(window.innerHeight - 40, by))}px`;
+      }
+
+      // 3. Update firework & block burst particles
+      for (let i = burstParticles.length - 1; i >= 0; i--) {
+        const p = burstParticles[i];
+        p.life += dt;
+        if (p.life >= p.maxLife) {
+          scene.remove(p.mesh);
+          p.mesh.material.dispose();
+          burstParticles.splice(i, 1);
+          continue;
+        }
+        p.vel.y -= 6.8 * dt;
+        p.vel.multiplyScalar(0.985);
+        p.mesh.position.addScaledVector(p.vel, dt);
+        p.mesh.rotation.x += p.rotVel.x * dt;
+        p.mesh.rotation.y += p.rotVel.y * dt;
+        p.mesh.rotation.z += p.rotVel.z * dt;
+        const t = 1 - p.life / p.maxLife;
+        p.mesh.material.opacity = t;
+        p.mesh.scale.setScalar(0.4 + t * 0.75);
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    animate();
   </script>
 </body>
 </html>
