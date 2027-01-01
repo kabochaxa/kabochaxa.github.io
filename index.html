@@ -441,9 +441,6 @@
             <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.9 2H22l-7.4 8.5L23 22h-6.6l-5.2-6.8L5.3 22H2l7.9-9.1L1.5 2h6.8l4.7 6.2L18.9 2Zm-2.3 18h1.7L7.5 3.8H5.7L16.6 20Z"/></svg>
             @kabochaxa
           </a>
-          <a id="link-refate" class="btn-link interactive-btn" href="https://refate.net/@kabochaxa/" data-accent="#f5932e" data-react="spin" data-label="Refate!">
-            Refate profile <span class="arrow">→</span>
-          </a>
         </nav>
       </div>
 
@@ -925,21 +922,34 @@
 
     const character = buildMinecraftCharacter();
     character.root.scale.setScalar(1.06);
+    character.root.visible = prefersReduced;
     scene.add(character.root);
+
+    let skinReady = prefersReduced;
+    const skinFallbackTimer = setTimeout(() => { skinReady = true; }, 600);
 
     // Load fixed local kabochaxa skin texture
     function loadSkinTexture() {
       const loader = new THREE.TextureLoader();
-      loader.load('./assets/kabochaxa-skin.png', (tex) => {
-        tex.magFilter = THREE.NearestFilter;
-        tex.minFilter = THREE.NearestFilter;
-        tex.generateMipmaps = false;
-        tex.colorSpace = THREE.SRGBColorSpace;
-        baseSkinMat.map = tex;
-        baseSkinMat.needsUpdate = true;
-        overlaySkinMat.map = tex;
-        overlaySkinMat.needsUpdate = true;
-      });
+      loader.load(
+        './assets/kabochaxa-skin.png',
+        (tex) => {
+          tex.magFilter = THREE.NearestFilter;
+          tex.minFilter = THREE.NearestFilter;
+          tex.generateMipmaps = false;
+          tex.colorSpace = THREE.SRGBColorSpace;
+          baseSkinMat.map = tex;
+          baseSkinMat.needsUpdate = true;
+          overlaySkinMat.map = tex;
+          overlaySkinMat.needsUpdate = true;
+          clearTimeout(skinFallbackTimer);
+          skinReady = true;
+        },
+        undefined,
+        () => {
+          skinReady = true;
+        }
+      );
     }
     loadSkinTexture();
 
@@ -1009,6 +1019,7 @@
     }
 
     function screenToWorld(clientX, clientY, targetZ = 0.2) {
+      camera.updateMatrixWorld();
       const ndcX = (clientX / window.innerWidth) * 2 - 1;
       const ndcY = -(clientY / window.innerHeight) * 2 + 1;
       const vec = new THREE.Vector3(ndcX, ndcY, 0.5).unproject(camera);
@@ -1017,20 +1028,46 @@
       return camera.position.clone().add(dir.multiplyScalar(dist));
     }
 
+    const edgeProbeVec = new THREE.Vector3();
+    const edgeUnprojVec = new THREE.Vector3();
+    function getRightEdgeWorldX(targetY, targetZ = 0) {
+      camera.updateMatrixWorld();
+      edgeProbeVec.set(0, targetY, targetZ).project(camera);
+      edgeUnprojVec.set(1.0, edgeProbeVec.y, 0.5).unproject(camera);
+      const dir = edgeUnprojVec.sub(camera.position).normalize();
+      const dist = (targetZ - camera.position.z) / dir.z;
+      return camera.position.x + dir.x * dist;
+    }
+
+    function easeOutBack(x) {
+      const t = Math.max(0, Math.min(1, x));
+      const c1 = 1.75;
+      const c3 = c1 + 1;
+      return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+    }
+
+    function easeInQuad(x) {
+      const t = Math.max(0, Math.min(1, x));
+      return t * t;
+    }
+
     // ---------- CHARACTER STATE MACHINE ----------
     // States: 'enter', 'wave', 'idle', 'walk', 'hop', 'spin'
+    const initialEdgeX = getRightEdgeWorldX(anchor.y + 1.4, anchor.z);
     const charState = {
       mode: prefersReduced ? 'idle' : 'enter',
       timer: 0,
       nextActionIn: 3.2,
       pos: new THREE.Vector3(
-        prefersReduced ? anchor.x : anchor.x + 5.2,
+        prefersReduced ? anchor.x : initialEdgeX + 1.4,
         anchor.y,
         anchor.z
       ),
       targetPos: new THREE.Vector3(anchor.x, anchor.y, anchor.z),
-      facingY: prefersReduced ? -0.25 : -Math.PI * 0.5,
-      targetFacingY: -0.25,
+      facingY: prefersReduced ? -0.25 : -0.45,
+      targetFacingY: prefersReduced ? -0.25 : -0.45,
+      leanZ: 0,
+      yOffset: 0,
       velY: 0,
       jumpY: 0,
       spinProgress: 0,
@@ -1040,9 +1077,22 @@
     };
 
     character.root.position.copy(charState.pos);
-    character.root.rotation.y = charState.facingY;
+    character.bodyRig.rotation.y = charState.facingY;
+
+    function finishEntranceImmediately() {
+      if (charState.mode === 'enter') {
+        character.root.visible = true;
+        charState.pos.set(anchor.x, anchor.y, anchor.z);
+        charState.targetPos.set(anchor.x, anchor.y, anchor.z);
+        charState.leanZ = 0;
+        charState.yOffset = 0;
+        charState.jumpY = 0;
+        charState.velY = 0;
+      }
+    }
 
     function triggerWave(message = 'Hi! 👋') {
+      finishEntranceImmediately();
       charState.mode = 'wave';
       charState.timer = 0;
       charState.waveDuration = 2.4;
@@ -1051,17 +1101,17 @@
     }
 
     function triggerHop(message = null) {
+      if (charState.mode === 'enter') return;
       if (charState.jumpY <= 0.02) {
         charState.velY = 4.6;
       }
-      if (charState.mode !== 'enter') {
-        charState.mode = 'hop';
-        charState.timer = 0;
-      }
+      charState.mode = 'hop';
+      charState.timer = 0;
       if (message) showBubble(message, 1800);
     }
 
     function triggerSpin(message = null) {
+      finishEntranceImmediately();
       charState.mode = 'spin';
       charState.timer = 0;
       charState.spinProgress = 0;
@@ -1270,10 +1320,12 @@
       }
 
       // 2. Character State Machine & Animation
-      charState.timer += dt;
+      if (charState.mode !== 'enter' || (skinReady && !document.hidden)) {
+        charState.timer += dt;
+      }
 
-      // Gravity for jumps
-      if (charState.jumpY > 0 || charState.velY !== 0) {
+      // Gravity for jumps (post-entrance)
+      if (charState.mode !== 'enter' && (charState.jumpY > 0 || charState.velY !== 0)) {
         charState.jumpY += charState.velY * dt;
         charState.velY -= 14.5 * dt;
         if (charState.jumpY <= 0) {
@@ -1287,36 +1339,125 @@
       let lArmX = 0, lArmZ = -0.06;
       let rLegX = 0, lLegX = 0;
       let bodyBob = 0;
+      let enterHeadY = 0, enterHeadX = 0;
 
       if (charState.mode === 'enter') {
-        // Walk in from the right edge of the screen!
-        const dx = charState.targetPos.x - charState.pos.x;
-        const step = Math.min(Math.abs(dx), 2.55 * dt);
-        charState.pos.x += Math.sign(dx) * step;
-        charState.targetFacingY = dx < 0 ? -Math.PI * 0.48 : Math.PI * 0.48;
-        charState.walkPhase += dt * 10.5;
+        const t = charState.timer;
+        const edgeFootX = getRightEdgeWorldX(anchor.y + charState.yOffset, anchor.z);
+        const edgeHeadX = getRightEdgeWorldX(anchor.y + charState.yOffset + 1.5, anchor.z);
+        const edgeX = Math.max(edgeFootX, edgeHeadX);
 
-        const swing = Math.sin(charState.walkPhase) * 0.68;
-        rLegX = swing;
-        lLegX = -swing;
-        lArmX = swing * 0.72;
-        // Start raising right hand enthusiastically as kabochaxa walks in!
-        rArmX = -2.45;
-        rArmZ = 0.35 + Math.sin(elapsed * 14) * 0.32;
-        bodyBob = Math.abs(Math.sin(charState.walkPhase)) * 0.06;
+        if (t < 0.45) {
+          // Completely hidden off-screen at start
+          character.root.visible = false;
+          charState.yOffset = 0.14;
+          charState.pos.x = edgeX + 1.45;
+          charState.leanZ = 0;
+        } else if (t < 1.52) {
+          // Peek #1: Curious quick peek from the right edge (feet hidden off-screen)
+          character.root.visible = true;
+          charState.yOffset = 0.14;
+          charState.targetFacingY = -0.42;
 
-        if (Math.abs(dx) < 0.06) {
-          charState.pos.x = charState.targetPos.x;
+          if (t < 0.75) {
+            const k = easeOutBack((t - 0.45) / 0.30);
+            charState.pos.x = THREE.MathUtils.lerp(edgeX + 1.40, edgeX + 0.56, k);
+            charState.leanZ = THREE.MathUtils.lerp(0, 0.48, k);
+            enterHeadY = -0.18;
+            enterHeadX = 0.05;
+            rArmX = -0.85;
+            rArmZ = -0.22;
+          } else if (t < 1.25) {
+            const k = (t - 0.75) / 0.50;
+            charState.pos.x = edgeX + 0.56;
+            charState.leanZ = 0.48 + Math.sin(k * Math.PI) * 0.03;
+            enterHeadY = THREE.MathUtils.lerp(-0.22, 0.24, Math.min(1, k * 1.4));
+            enterHeadX = 0.05 - Math.sin(k * Math.PI) * 0.08;
+            rArmX = -0.95;
+            rArmZ = -0.22;
+          } else {
+            const k = easeInQuad((t - 1.25) / 0.27);
+            charState.pos.x = THREE.MathUtils.lerp(edgeX + 0.56, edgeX + 1.45, k);
+            charState.leanZ = THREE.MathUtils.lerp(0.48, 0, k);
+            enterHeadY = 0.22;
+          }
+        } else if (t < 1.84) {
+          // Clear comedic pause completely hidden between Peek #1 and Peek #2
+          character.root.visible = false;
+          charState.yOffset = -0.24;
+          charState.pos.x = edgeX + 1.45;
+          charState.leanZ = 0;
+        } else if (t < 2.98) {
+          // Peek #2: Bolder second peek slightly lower with a mini hand wave (feet still off-screen)
+          character.root.visible = true;
+          charState.yOffset = -0.24;
+          charState.targetFacingY = -0.36;
+
+          if (t < 2.14) {
+            const k = easeOutBack((t - 1.84) / 0.30);
+            charState.pos.x = THREE.MathUtils.lerp(edgeX + 1.40, edgeX + 0.48, k);
+            charState.leanZ = THREE.MathUtils.lerp(0, 0.60, k);
+            enterHeadY = 0.25;
+            enterHeadX = -0.05;
+            rArmX = -1.9;
+            rArmZ = 0.15;
+          } else if (t < 2.70) {
+            const k = (t - 2.14) / 0.56;
+            charState.pos.x = edgeX + 0.48;
+            charState.leanZ = 0.60 + Math.sin(k * Math.PI) * 0.03;
+            enterHeadY = 0.26;
+            enterHeadX = -0.06;
+            rArmX = -2.45;
+            rArmZ = 0.22 + Math.sin(k * Math.PI * 4) * 0.26;
+          } else {
+            const k = easeInQuad((t - 2.70) / 0.28);
+            charState.pos.x = THREE.MathUtils.lerp(edgeX + 0.48, edgeX + 1.40, k);
+            charState.leanZ = THREE.MathUtils.lerp(0.60, 0, k);
+            enterHeadY = 0.15;
+          }
+        } else if (t < 3.10) {
+          // Brief off-screen wind-up before leaping out
+          character.root.visible = false;
+          charState.pos.x = edgeX + 0.95;
+          charState.leanZ = 0;
+          charState.facingY = -1.10;
+          charState.targetFacingY = -1.10;
+        } else if (t < 3.82) {
+          // Big parabolic leap from the right edge onto the floating island!
+          character.root.visible = true;
+          const u = Math.min(1, (t - 3.10) / 0.72);
+          const ux = 1 - Math.pow(1 - u, 1.45);
+          charState.pos.x = THREE.MathUtils.lerp(edgeX + 0.95, anchor.x, ux);
+          charState.yOffset = THREE.MathUtils.lerp(-0.65, 0, u);
+          charState.jumpY = 4 * 0.82 * u * (1 - u);
+          charState.leanZ = Math.sin(u * Math.PI) * 0.18;
+          charState.targetFacingY = THREE.MathUtils.lerp(-1.10, -0.24, ux);
+
+          rArmX = -2.55;
+          lArmX = -2.10;
+          rArmZ = 0.36;
+          lArmZ = -0.34;
+          rLegX = -0.68 * (1 - u * 0.45);
+          lLegX = 0.52 * (1 - u * 0.45);
+          enterHeadY = THREE.MathUtils.lerp(0.30, 0.0, ux);
+          enterHeadX = -0.08 * (1 - u);
+        } else {
+          // Touchdown on the floating island -> celebratory hop & wave!
+          character.root.visible = true;
+          charState.pos.set(anchor.x, anchor.y, anchor.z);
+          charState.yOffset = 0;
+          charState.leanZ = 0;
+          charState.jumpY = 0;
+          charState.velY = 2.1;
           charState.mode = 'wave';
           charState.timer = 0;
-          charState.waveDuration = 2.8;
+          charState.waveDuration = 2.6;
           charState.targetFacingY = -0.24;
-          charState.velY = 3.2; // Little excited hop on arrival!
           showBubble('Hi! Welcome 👋', 3200);
           spawnFirework(
-            new THREE.Vector3(charState.pos.x, charState.pos.y + 2.2, charState.pos.z - 0.3),
+            new THREE.Vector3(anchor.x, anchor.y + 2.2, anchor.z - 0.3),
             '#b592f0',
-            22
+            24
           );
         }
       } else if (charState.mode === 'wave') {
@@ -1420,20 +1561,29 @@
       const islandFloatOffset = prefersReduced ? 0 : Math.sin(elapsed * 1.15) * 0.055;
       character.root.position.set(
         charState.pos.x,
-        anchor.y + islandFloatOffset - 0.07 + charState.jumpY + bodyBob,
+        anchor.y + charState.yOffset + islandFloatOffset - 0.07 + charState.jumpY + bodyBob,
         charState.pos.z
       );
+      character.root.rotation.z = charState.leanZ;
 
       if (charState.mode !== 'spin') {
-        charState.facingY = lerpAngle(charState.facingY, charState.targetFacingY, Math.min(1, 7.5 * dt));
+        const turnSpeed = charState.mode === 'enter' ? 14.0 : 7.5;
+        charState.facingY = lerpAngle(charState.facingY, charState.targetFacingY, Math.min(1, turnSpeed * dt));
       }
-      character.root.rotation.y = charState.facingY;
+      character.bodyRig.rotation.y = charState.facingY;
 
-      // Keep contact shadow under character on the platform
-      contactShadow.position.x = charState.pos.x - anchor.x;
-      contactShadow.position.z = charState.pos.z - anchor.z;
-      const shadowScale = Math.max(0.45, 1 - charState.jumpY * 0.32);
-      contactShadow.scale.setScalar(shadowScale);
+      // Keep contact shadow bounded to the floating platform
+      const dxIsland = charState.pos.x - anchor.x;
+      const dzIsland = charState.pos.z - anchor.z;
+      contactShadow.position.x = dxIsland;
+      contactShadow.position.z = dzIsland;
+      const onPlatform = character.root.visible && Math.abs(dxIsland) < 1.15;
+      contactShadow.visible = onPlatform;
+      if (onPlatform) {
+        const edgeFade = Math.max(0, Math.min(1, (1.15 - Math.abs(dxIsland)) * 2.5));
+        const shadowScale = Math.max(0.38, 1 - charState.jumpY * 0.32) * edgeFade;
+        contactShadow.scale.setScalar(shadowScale);
+      }
 
       // Smoothly interpolate limbs
       const limbLerp = Math.min(1, 14 * dt);
@@ -1444,10 +1594,13 @@
       character.rightLegPivot.rotation.x += (rLegX - character.rightLegPivot.rotation.x) * limbLerp;
       character.leftLegPivot.rotation.x += (lLegX - character.leftLegPivot.rotation.x) * limbLerp;
 
-      // Head tracks cursor or hovered button!
+      // Head tracks cursor or hovered button (or choreographed glances during entrance)
       let targetHeadY = 0;
       let targetHeadX = 0;
-      if (charState.mode !== 'enter' && !prefersReduced) {
+      if (charState.mode === 'enter') {
+        targetHeadY = enterHeadY;
+        targetHeadX = enterHeadX;
+      } else if (!prefersReduced) {
         if (charState.hoveredButtonPos) {
           const dx = charState.hoveredButtonPos.x - charState.pos.x;
           const dy = charState.hoveredButtonPos.y - (charState.pos.y + 1.6);
@@ -1461,8 +1614,9 @@
           targetHeadX = Math.sin(elapsed * 0.55) * 0.06;
         }
       }
-      character.headPivot.rotation.y += (targetHeadY - character.headPivot.rotation.y) * Math.min(1, 8 * dt);
-      character.headPivot.rotation.x += (targetHeadX - character.headPivot.rotation.x) * Math.min(1, 8 * dt);
+      const headLerp = Math.min(1, (charState.mode === 'enter' ? 12 : 8) * dt);
+      character.headPivot.rotation.y += (targetHeadY - character.headPivot.rotation.y) * headLerp;
+      character.headPivot.rotation.x += (targetHeadX - character.headPivot.rotation.x) * headLerp;
 
       // Update speech bubble screen position anchored above character's head
       if (bubbleEl.classList.contains('show')) {
